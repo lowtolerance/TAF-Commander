@@ -1,0 +1,61 @@
+# TAF-Commander
+
+Two-pane file manager for Node 24 or 26. Use an 80×14 or larger terminal.
+The MIT-licensed TAF 1.3 runtime subset is shared with TAF-Tracker.
+
+```sh
+git clone https://github.com/lowtolerance/TAF-Commander.git
+cd TAF-Commander
+npm ci
+npm start
+```
+
+Pass two starting directories after --, for example `npm start -- . ..`.
+Each pane can show a local directory, a local ZIP, or an FTP server.
+Transfers go from the active pane to the opposite pane. Click a row to
+select, double-click to open, click the first two columns to mark, or use
+the wheel to navigate. Click a footer command if your terminal intercepts F keys.
+
+| Key | Operation |
+| --- | --- |
+| Tab, Left, Right | Change pane |
+| Arrows, Home, End, PgUp, PgDn | Navigate |
+| Space | Mark or unmark |
+| Enter, Backspace | Open or go up |
+| /, Esc, R | Filter, clear or refresh |
+| F1 | Help |
+| F2 | Rename highlighted item |
+| F3 | Preview text or hex, H toggles modes |
+| F4 | Pack marked local files and folders into a ZIP in the other pane |
+| F5 | Copy marked items or current item, including folders |
+| F6 | Copy one file then remove its source after confirmation |
+| F7 | New directory |
+| F8 | Permanently delete one file or empty directory after typing YES |
+| F9 | Connect or disconnect the active FTP pane |
+| F10, Q | Quit |
+
+Open a ZIP with Enter and extract selected entries with F5. ZIPs are read-only.
+Encrypted archives, symbolic links, unsafe paths, over 10,000 entries or
+512 MiB uncompressed are unsupported. Previews are limited to 64 KiB.
+Larger FTP files must be copied locally first.
+
+## FTP
+
+Press F9, supply a host and port, choose explicit FTPS (default), then enter
+the username and masked password. Credentials are not saved. Select N only
+for plain FTP on a trusted network such as an isolated retro console LAN.
+Plain FTP transmits passwords and files without encryption. Passive transfers
+require a local or ZIP pane opposite the server. Uploads use temporary names
+and require SIZE and rename support. SFTP is a different protocol and is not included.
+
+## Scope
+
+Runs with the local user's filesystem access. Do not expose this directly to
+BBS callers. Links are skipped in local listings. Some special filenames are
+unsupported and non-ASCII names display with substitutions. Existing destinations
+are checked before writes. Avoid concurrent writers, particularly for FTP moves.
+Batch copies can leave completed items in place if another item fails.
+There is no recycle bin. Only use disposable test files while evaluating moves.
+
+Run npm test for local tests. The CI matrix also installs pyftpdlib 2.2.0 and
+sets TEST_FTP=1 to run real loopback transfers in an isolated temporary folder.

@@ -1,0 +1,19 @@
+{
+  "name": "taf-commander",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": "./commander.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "basic-ftp": "6.2.8",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
+  }
+}

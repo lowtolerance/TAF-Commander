@@ -61,10 +61,17 @@ export async function commander(ui){
     }
   }
   async function viewer(title,data){
-    let top=0,hex=data?.includes(0)
+    let top=0,hex=data?.includes(0),cached,profile
     while(true){
       const h=Math.max(1,ui.rows-2),s=ui.screen
-      const body=data?lines(data,Math.max(1,ui.cols-1),hex,ui.capabilities?.encoding):[
+      const encoding=ui.capabilities?.encoding
+      const next=[ui.cols,hex,encoding].join('/')
+      // A preview owns its immutable byte snapshot until the viewer closes.
+      if(data&&profile!==next){
+        cached=lines(data,Math.max(1,ui.cols-1),hex,encoding)
+        profile=next
+      }
+      const body=data?cached:[
         ' NAVIGATION',pointer?' Tab or click a pane to focus. Arrows and PgUp/PgDn scroll.':' Tab changes pane. Arrows and PgUp/PgDn scroll.',
         pointer?' Enter or double click opens folders, ZIPs and files. Backspace goes up.':' Enter opens folders, ZIPs and files. Backspace goes up.',
         pointer?' Space marks files. Click the first column to mark. R refreshes.':' Space marks files. R refreshes.',

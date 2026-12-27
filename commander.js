@@ -40,7 +40,7 @@ export async function commander(ui){
   const {left=process.cwd(),right=process.cwd(),ftp}=ui.services
   const panes=[pane(local(left)),pane(local(right))]
   await Promise.all(panes.map(p=>load(p)))
-  const pointer=ui.openPointer?.()
+  const pointer=ui.capabilities?.pointer===false?null:ui.openPointer?.()
   let active=0,msg='Tab switches panes   Space marks   Enter opens   F1 help',revision=0,lastClick=null
   const show=()=>pointer?pointer.flush(++revision):ui.flush()
   const read=async()=>{
@@ -68,10 +68,10 @@ export async function commander(ui){
     while(true){
       const h=Math.max(1,ui.rows-2),s=ui.screen
       const body=data?lines(data,Math.max(1,ui.cols-1),hex):[
-        ' NAVIGATION',' Tab or click a pane to focus. Arrows and PgUp/PgDn scroll.',
-        ' Enter or double click opens folders, ZIPs and files. Backspace goes up.',
-        ' Space marks files. Click the first column to mark. R refreshes.',
-        ' Type / to filter. Esc clears the filter. F1-F10 or click the footer.',
+        ' NAVIGATION',pointer?' Tab or click a pane to focus. Arrows and PgUp/PgDn scroll.':' Tab changes pane. Arrows and PgUp/PgDn scroll.',
+        pointer?' Enter or double click opens folders, ZIPs and files. Backspace goes up.':' Enter opens folders, ZIPs and files. Backspace goes up.',
+        pointer?' Space marks files. Click the first column to mark. R refreshes.':' Space marks files. R refreshes.',
+        pointer?' Type / to filter. Esc clears the filter. F1-F10 or click the footer.':' Type / to filter. Esc clears the filter. Use F1-F10.',
         '', ' FILES',' F2 Rename   F3 Preview   F4 Pack selected local items into the other pane',
         ' F5 Copy marked items or current item. In a ZIP, F5 extracts.',
         ' F6 Move one file   F7 Create folder   F8 Delete file or empty folder',

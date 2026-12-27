@@ -1,9 +1,4 @@
-import {TerminalSession,Disconnected} from './vendor/src/session/index.js'
-import {runApp} from './vendor/src/runtime/index.js'
-import {stdioTransport} from './vendor/src/transport/stdio.js'
+import {launch,options} from './local-host.js'
 import {commander} from './commander.js'
-const terminal=stdioTransport()
-try{
-  await runApp(new TerminalSession(terminal),commander,{left:process.argv[2],right:process.argv[3]})
-}catch(e){if(!(e instanceof Disconnected))throw e}
-finally{terminal.close()}
+const settings=options(process.argv.slice(2))
+await launch(commander,{left:settings.args[0],right:settings.args[1]},settings)

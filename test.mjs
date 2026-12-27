@@ -108,3 +108,37 @@ test('reject traversal in a ZIP directory record',async t=>{
   await fs.writeFile(file,bytes)
   await assert.rejects(archive(file))
 })
+
+import {wrapLine} from './wrap.js'
+test('wrap by display cells, preserving the source and classic substitutions',()=>{
+  assert.deepEqual(wrapLine('az界x',3),['az','界x'])
+  assert.deepEqual(wrapLine('az界x',3,'cp437'),['az?','x'])
+  assert.deepEqual(wrapLine('e\u0301B',1,'cp437'),['é','B'])
+  assert.deepEqual(wrapLine('\x1b\u202e',8),['??'])
+})
+
+import {Screen} from './vendor/src/term/screen.js'
+test('Commander preview reflows only on width, encoding and text or hex mode changes',async t=>{
+  const text='界'.repeat(21000),data=Buffer.from(text)
+  const [a,b]=await fixture(t)
+  await fs.writeFile(path.join(a.dir,'hello.txt'),data)
+  const segment=Intl.Segmenter.prototype.segment
+  let layouts=0
+  t.mock.method(Intl.Segmenter.prototype,'segment',function(value){
+    if(value===text)layouts++
+    return segment.call(this,value)
+  })
+  const ui={screen:new Screen(80,25),cols:80,rows:25,capabilities:{encoding:'utf8'},flush(){}}
+  const keys=['down','enter','pagedown','down','resize','refresh','h','h','escape','q']
+  const counts=[]
+  ui.services={left:a.dir,right:b.dir}
+  ui.key=()=>{
+    const name=keys.shift()||'q'
+    counts.push(layouts)
+    if(name==='resize'){ui.cols=60;ui.screen=new Screen(60,25)}
+    if(name==='refresh')ui.capabilities.encoding='cp437'
+    return name.length===1?{name:'char',ch:name}:{name}
+  }
+  await commander(ui)
+  assert.deepEqual(counts,[0,0,1,1,1,2,3,3,4,4])
+})

@@ -7,23 +7,44 @@ const clean=s=>String(s).replace(/[^ -~]/g,'?')
 const size=n=>n<1024?String(n):n<1048576?Math.ceil(n/1024)+'K':(n/1048576).toFixed(1)+'M'
 const clamp=(n,max)=>Math.max(0,Math.min(max,n))
 const actions=['Help','Name','View','ZIP','Copy','Move','MkDir','Del','FTP','Quit']
+const fullBar=actions.map((a,i)=>['f'+(i+1),(i+1)+' '+a])
+const narrowBar=[['f1','1 Help'],['f3','3 View'],['f5','5 Copy'],['tab','Tab Swap'],['f10','10 Quit']]
+const fits=(cols,rows)=>cols>=40&&rows>=10
+const pathLabel=r=>(r.file?r.file+'!':r.host||'')+r.dir
 const parent={name:'..',dir:true,up:true}
-function pane(root){return {root,rows:[],marked:new Set(),i:0,top:0}}
+function pane(root){return {root,rows:[],marked:new Set(),i:0,top:0,sort:'Name',reverse:false}}
+function order(p){
+  const selected=p.rows[p.i]
+  const ext=e=>path.extname(e.name)
+  p.rows.sort((a,b)=>{
+    if(a.up||b.up)return Number(!!b.up)-Number(!!a.up)
+    if(a.dir!==b.dir)return Number(b.dir)-Number(a.dir)
+    let n=0
+    if(!a.dir){
+      if(p.sort==='Size')n=b.size-a.size
+      if(p.sort==='Type')n=ext(a).localeCompare(ext(b))
+    }
+    return (p.reverse?-1:1)*(n||a.name.localeCompare(b.name))
+  })
+  p.i=p.rows.indexOf(selected)
+}
 function close(p){p.root.client?.close();p.root.zip?.close()}
 async function load(p,root=p.root){
   const entries=await list(root)
-  entries.sort((a,b)=>Number(b.dir)-Number(a.dir)||a.name.localeCompare(b.name))
+  const selected=root===p.root?p.rows[p.i]?.name:null
   if(root!==p.root){p.i=p.top=0;p.root=root}
   p.rows=[parent,...entries]
-  p.i=clamp(p.i,entries.length)
+  p.i=Math.max(0,p.rows.findIndex(e=>e.name===selected))
+  order(p)
   p.marked.clear();p.filter=null
 }
 function lines(data,width,hex,encoding){
   if(hex){
     const out=[]
-    for(let i=0;i<data.length;i+=16){
-      const row=data.subarray(i,i+16)
-      out.push(i.toString(16).padStart(6,'0')+'  '+[...row].map(n=>n.toString(16).padStart(2,'0')).join(' ').padEnd(48)+' '+row.toString('latin1').replace(/[^ -~]/g,'.'))
+    const count=[16,8,4,2].find(n=>9+4*n<=width)||1
+    for(let i=0;i<data.length;i+=count){
+      const row=data.subarray(i,i+count)
+      out.push(i.toString(16).padStart(6,'0')+'  '+[...row].map(n=>n.toString(16).padStart(2,'0')).join(' ').padEnd(3*count)+' '+row.toString('latin1').replace(/[^ -~]/g,'.'))
     }
     return out
   }
@@ -38,12 +59,13 @@ export async function commander(ui){
   const panes=[pane(local(left)),pane(local(right))]
   await Promise.all(panes.map(p=>load(p)))
   const pointer=ui.capabilities?.pointer===false?null:ui.openPointer?.()
-  let active=0,msg='Tab switches panes   Space marks   Enter opens   F1 help',revision=0,lastClick=null
+  let active=0,msg='Tab switches panes   S sort   V reverse   Space marks   Enter opens   F1 help',revision=0,lastClick=null
   const show=()=>pointer?pointer.flush(++revision):ui.flush()
   const read=async()=>{
     while(true){
       const e=pointer?await pointer.read():{key:await ui.key()}
       if(e?.key)return e.key
+      if(e?.revision!=null&&e.revision!==revision)continue
       if(e?.action==='wheel'||(e?.action==='press'&&e.button===0))return e
     }
   }
@@ -51,14 +73,29 @@ export async function commander(ui){
   async function ask(label,initial='',secret=false){
     let val=initial
     while(true){
-      const str=label+' > '+(secret?'*'.repeat(val.length):val)+'_'
-      bar(ui.rows-1,str.slice(-ui.cols),0,11);show()
+      const {cols,rows}=ui,small=!fits(cols,rows)
+      if(small){ui.screen.clear();bar(0,'Resize to 40x10 or Esc to cancel')}
+      else{
+        const str=typeof label==='function'?label(cols,val):label+' > '+(secret?'*'.repeat(val.length):val)+'_'
+        bar(rows-1,str.slice(-cols),0,11)
+      }
+      show()
       const k=await read()
       if(k.name==='escape')return null
+      if(small||cols!==ui.cols||rows!==ui.rows)continue
       if(k.name==='enter')return val
       if(k.name==='backspace')val=val.slice(0,-1)
       if(k.name==='char'&&!k.ctrl&&/^[ -~]$/.test(k.ch)&&val.length<255)val+=k.ch
     }
+  }
+  async function confirm(action,name){
+    const answer=await ask((width,value)=>{
+      const suffix='? Type YES > '+(value.length>3?'...'+value.slice(-3):value)+'_'
+      const room=width-action.length-1-suffix.length
+      const file=name.length>room?name.slice(0,room-8)+'~'+name.slice(-7):name
+      return action+' '+file+suffix
+    })
+    return answer==='YES'
   }
   async function viewer(title,data){
     let top=0,hex=data?.includes(0),cached,profile
@@ -81,15 +118,17 @@ export async function commander(ui){
         ' F6 Move one file   F7 Create folder   F8 Delete file or empty folder',
         ' F9 Connect the active pane to FTP, or disconnect it. F10 or Q quits.',
         ' File changes never intentionally replace an existing destination.',
+        ' S cycles name, size (largest first) and type. V reverses the order.',
+        ' In narrow windows Tab swaps sides. The target path is above the list.',
         '', ' PREVIEW',' H toggles hex and text. Escape or Q returns.',
-        ' Remote preview is limited to 64 KiB. Copy larger files locally.']
+        ' Remote preview is limited to 64 KiB. Copy larger files locally.'].flatMap(line=>wrapLine(line,Math.max(1,ui.cols-1),encoding))
       top=clamp(top,body.length-h)
       s.clear();bar(0,' '+title+'   '+(top+1)+'/'+body.length,0,14)
       body.slice(top,top+h).forEach((l,i)=>s.put(0,i+1,data&&!hex?l:l.slice(0,ui.cols),{fg:7}))
       bar(ui.rows-1,data?' H text/hex    PgUp PgDn scroll    Esc back':' Esc back')
       show()
       const k=await read()
-      if(k.name==='escape'||k.ch==='q'||k.row===ui.rows-1)return
+      if(k.name==='escape'||k.ch==='q'||(k.action==='press'&&k.row===ui.rows-1))return
       if(k.ch==='h'&&data){hex=!hex;top=0}
       if(k.name==='home')top=0
       if(k.name==='end')top=body.length
@@ -110,19 +149,22 @@ export async function commander(ui){
   }
   try{
     while(true){
-      const {cols,rows,screen:s}=ui,w=Math.floor(cols/2),h=rows-6
-      const small=cols<80||rows<14
+      const {cols,rows,screen:s}=ui,compact=cols<80,w=compact?cols:Math.floor(cols/2),h=rows-6
+      const small=!fits(cols,rows),buttons=compact?narrowBar:fullBar
       s.clear();s.hideCursor()
-      if(small)bar(0,'Resize to 80x14 or Q to quit')
+      if(small)bar(0,'Resize to 40x10 or Q to quit')
       else{
-        bar(0,' TAF / COMMANDER     '+(active?'RIGHT':'LEFT')+'   |   '+(pointer?'MOUSE + KEYS':'KEYBOARD'),0,14)
+        const current=panes[active]
+        const sort=current.sort+((current.sort==='Size')!==current.reverse?' -':' +')
+        bar(0,' TAF / COMMANDER  '+(active?'RIGHT':'LEFT')+'  S:'+sort+(compact?'':'   V reverse   |   '+(pointer?'MOUSE + KEYS':'KEYBOARD')),0,14)
         panes.forEach((p,i)=>{
-          const x=i*w,r=p.root
+          if(compact&&i!==active)return
+          const x=compact?0:i*w,r=p.root
           const label=r.kind==='disk'?'DISK':r.kind==='zip'?'ZIP':r.secure?'FTPS':'FTP'
-          const full=(r.file?r.file+'!':r.host||'')+r.dir
+          const full=pathLabel(r)
           const put=(y,t,fg,bg=0)=>s.put(x,y,clean(t).slice(0,w-1).padEnd(w-1),{fg,bg})
           put(1,' '+label+' '+full.slice(8-w),i===active?0:15,i===active?11:4)
-          put(2,'    NAME'.padEnd(w-11)+'      SIZE',14)
+          put(2,compact?' Target '+pathLabel(panes[1-active].root).slice(9-w):'    NAME'.padEnd(w-11)+'      SIZE',14)
           p.top=clamp(Math.min(p.i,Math.max(p.top,p.i-h+1)),p.rows.length-h)
           p.rows.slice(p.top,p.top+h).forEach((e,j)=>{
             const sel=j+p.top===p.i,marked=p.marked.has(e.name)
@@ -134,23 +176,28 @@ export async function commander(ui){
           put(rows-3,' '+(p.rows.length-1)+' items / '+p.marked.size+' marked '+(p.filter?'/ '+p.filter:''),11,4)
         })
         bar(rows-2,' '+msg,15,0)
-        actions.forEach((a,i)=>s.put(i*8,rows-1,((i+1)+' '+a).padEnd(8),{fg:i%2?0:15,bg:i%2?7:4}))
+        buttons.forEach(([,label],i)=>s.put(i*8,rows-1,label.padEnd(8),{fg:i%2?0:15,bg:i%2?7:4}))
       }
       show()
       const k=await read()
       let cmd=k.ch?.toLowerCase()||k.name
       if(cmd==='q'||cmd==='f10')return
-      if(small)continue
+      if(small||ui.cols!==cols||ui.rows!==rows){lastClick=null;continue}
       if(k.action){
-        if(k.row===rows-1&&k.col<80)cmd='f'+(1+Math.floor(k.col/8))
+        if(k.col<0||k.col>=cols||k.row<0||k.row>=rows)continue
+        if(k.row===rows-1){
+          if(k.action!=='press')continue
+          cmd=buttons[Math.floor(k.col/8)]?.[0]
+          lastClick=null
+        }
         else{
-          active=k.col<w?0:1
+          if(!compact)active=k.col<w?0:1
           const pane=panes[active],index=pane.top+k.row-3
-          if(k.action==='wheel')cmd=k.deltaRows>0?'down':'up'
+          if(k.action==='wheel'){lastClick=null;cmd=k.deltaRows>0?'down':'up'}
           else if(k.row>=3&&k.row<rows-3&&pane.rows[index]){
             pane.i=index
             const now=Date.now()
-            cmd=k.col%w<2?' ':lastClick?.pane===pane&&lastClick.index===index&&now-lastClick.time<450?'enter':null
+            cmd=k.col-(compact?0:active*w)<2?' ':lastClick?.pane===pane&&lastClick.index===index&&now-lastClick.time<450?'enter':null
             lastClick=cmd?null:{pane,index,time:now}
           }else continue
         }
@@ -166,6 +213,11 @@ export async function commander(ui){
           msg=p.rows[p.i].name
         }
         if(cmd===' '&&!e.up)p.marked.has(e.name)?p.marked.delete(e.name):p.marked.add(e.name)
+        if(cmd==='s'||cmd==='v'){
+          if(cmd==='s'){p.sort={Name:'Size',Size:'Type',Type:'Name'}[p.sort];p.reverse=false}
+          else p.reverse=!p.reverse
+          order(p)
+        }
         if(cmd==='enter'||cmd==='backspace')panes[active]=await enter(p,cmd==='backspace'?parent:e)
         if(cmd==='r'||cmd==='escape')await load(p)
         if(cmd==='/'){
@@ -207,7 +259,7 @@ export async function commander(ui){
         }
         if(cmd==='f5'||cmd==='f6'){
           if(cmd==='f6'&&(e.dir||r.kind==='zip'))throw Error('Move supports single files outside ZIPs')
-          if(cmd==='f6'&&await ask('Move '+e.name+'? Type YES')!=='YES')continue
+          if(cmd==='f6'&&!await confirm('Move',e.name))continue
           for(const item of items){
             bar(rows-2,' Copying '+item.name+' ...',11,0)
             show()
@@ -216,7 +268,7 @@ export async function commander(ui){
           if(cmd==='f6')await remove(r,e)
         }
         if(cmd==='f8'){
-          if(await ask('Delete '+e.name.slice(0,42)+'? Type YES')!=='YES')continue
+          if(!await confirm('Delete',e.name))continue
           await remove(r,e)
         }
         await Promise.all(panes.map(x=>load(x)))

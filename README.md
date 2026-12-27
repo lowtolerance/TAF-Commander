@@ -1,7 +1,9 @@
 # TAF-Commander
 
-Two-pane file manager for Node 24 or 26. Use an 80×14 or larger terminal.
-The MIT-licensed TAF 1.3 runtime subset is shared with TAF-Tracker.
+Two-pane file manager for Node 24 or 26. Uses the bundled MIT-licensed TAF runtime.
+From 40×10 through 79 columns the active pane fills the screen and the target
+path stays above the list. Tab swaps sides. At 80 columns both panes appear.
+Resizing preserves both selections and marks. Below 40×10 commands pause.
 
 ```sh
 git clone https://github.com/lowtolerance/TAF-Commander.git
@@ -21,6 +23,7 @@ the wheel to navigate. Click a footer command if your terminal intercepts F keys
 | Tab, Left, Right | Change pane |
 | Arrows, Home, End, PgUp, PgDn | Navigate |
 | Space | Mark or unmark |
+| S, V | Cycle name, size (largest first) or extension, reverse the current order |
 | Enter, Backspace | Open or go up |
 | /, Esc, R | Filter, clear or refresh |
 | F1 | Help |
@@ -35,6 +38,9 @@ the wheel to navigate. Click a footer command if your terminal intercepts F keys
 | F10, Q | Quit |
 
 Open a ZIP with Enter and extract selected entries with F5. ZIPs are read-only.
+Each pane sorts independently, keeping folders above files. In a compact
+window the footer offers Help, View, Copy, Swap and Quit. All function keys
+remain available. Hex previews fit the byte count to the terminal width.
 Encrypted archives, symbolic links, unsafe paths, over 10,000 entries or
 512 MiB uncompressed are unsupported. Previews are limited to 64 KiB.
 Larger FTP files must be copied locally first.

@@ -142,3 +142,77 @@ test('Commander preview reflows only on width, encoding and text or hex mode cha
   await commander(ui)
   assert.deepEqual(counts,[0,0,1,1,1,2,3,3,4,4])
 })
+
+async function operate(t,steps,{pointer=false,width=40,height=10}={}){
+  const [a,b]=await fixture(t)
+  await fs.writeFile(path.join(a.dir,'z.bin'),Buffer.from('0123456789'))
+  const screen=new Screen(width,height)
+  let revision,closed=false
+  const read=()=>{
+    const rows=Array.from({length:screen.rows},(_,y)=>screen.ch.slice(screen.cols*y,screen.cols*(y+1)).join(''))
+    const next=steps.shift()
+    assert.ok(next,rows.join('\n'))
+    if(typeof next==='function')return next(rows,screen,revision)
+    if(typeof next!=='string')return next
+    return {key:next.length===1?{name:'char',ch:next}:{name:next}}
+  }
+  await commander({services:{left:a.dir,right:b.dir},screen,get rows(){return screen.rows},get cols(){return screen.cols},
+    capabilities:{encoding:'cp437',pointer},flush(){},key:()=>read().key,
+    openPointer:()=>({read,flush(r){revision=r},close(){closed=true}})})
+  assert.equal(closed,pointer)
+  assert.equal(steps.length,0)
+  return b
+}
+test('40-column commands, sorting and resize retain selection and marks on each side',async t=>{
+  const b=await operate(t,['down',' ','s',
+    rows=>{
+      assert.match(rows[0],/LEFT  S:Size -/)
+      assert.match(rows[2],/Target .*right/)
+      assert.match(rows[4],/z.bin/)
+      assert.match(rows[5],/\* +hello.txt/)
+      return {key:{name:'tab'}}
+    },(rows,screen)=>{
+      assert.match(rows[0],/RIGHT  S:Name/)
+      assert.match(rows[2],/Target .*left/)
+      screen.resize(80,14)
+      return {key:{name:'resize'}}
+    },rows=>{
+      assert.match(rows[1],/left.*right/)
+      return {key:{name:'tab'}}
+    },'v','s','f5','q'])
+  assert.deepEqual((await list(b)).map(e=>e.name),['hello.txt'])
+})
+test('compact footer ignores wheel, stale clicks and resize races before copying',async t=>{
+  const hit=(col,row=9)=>({action:'press',button:0,col,row})
+  const b=await operate(t,['down',{...hit(18),action:'wheel',deltaRows:1},
+    (rows,screen,revision)=>({...hit(18),revision:revision-1}),
+    (rows,screen)=>{screen.resize(80,16);return hit(33,15)},
+    (rows,screen)=>{
+      assert.match(rows[13],/0 marked .*0 items/)
+      screen.resize(40,10)
+      return {key:{name:'resize'}}
+    },
+    rows=>hit(rows[9].indexOf('Copy')),
+    rows=>hit(rows[9].indexOf('Swap')),
+    rows=>{
+      assert.match(rows[0],/RIGHT/)
+      assert.match(rows[4],/hello.txt/)
+      return hit(rows[9].indexOf('Quit'))
+    }],{pointer:true})
+  assert.deepEqual((await list(b)).map(e=>e.name),['hello.txt'])
+})
+test('narrow hex preview exposes every byte and destructive prompts pause when too small',async t=>{
+  const b=await operate(t,['down','down','f3','h',rows=>{
+    assert.match(rows[1],/30 31 32 33 +0123/)
+    assert.match(rows[3],/38 39 +89/)
+    return {key:{name:'escape'}}
+  },'f6','Y','E','S',(rows,screen)=>{
+    screen.resize(35,8)
+    return {key:{name:'resize'}}
+  },'enter',(rows,screen)=>{
+    assert.match(rows[0],/Resize/)
+    screen.resize(40,10)
+    return {key:{name:'resize'}}
+  },'escape','q'])
+  assert.equal((await list(b)).length,0)
+})

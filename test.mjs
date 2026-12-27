@@ -108,3 +108,11 @@ test('reject traversal in a ZIP directory record',async t=>{
   await fs.writeFile(file,bytes)
   await assert.rejects(archive(file))
 })
+
+import {wrapLine} from './wrap.js'
+test('wrap by display cells, preserving the source and classic substitutions',()=>{
+  assert.deepEqual(wrapLine('az界x',3),['az','界x'])
+  assert.deepEqual(wrapLine('az界x',3,'cp437'),['az?','x'])
+  assert.deepEqual(wrapLine('e\u0301B',1,'cp437'),['é','B'])
+  assert.deepEqual(wrapLine('\x1b\u202e',8),['??'])
+})

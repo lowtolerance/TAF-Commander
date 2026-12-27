@@ -1,3 +1,4 @@
+import {wrapLine} from './wrap.js'
 import path from 'node:path'
 import {local,list,archive,connect,sub,copy,remove,rename,mkdir,pack,preview} from './files.js'
 import {decodeCP437} from './vendor/src/term/cp437.js'
@@ -17,7 +18,7 @@ async function load(p,root=p.root){
   p.i=clamp(p.i,entries.length)
   p.marked.clear();p.filter=null
 }
-function lines(data,width,hex){
+function lines(data,width,hex,encoding){
   if(hex){
     const out=[]
     for(let i=0;i<data.length;i+=16){
@@ -29,11 +30,7 @@ function lines(data,width,hex){
   let str=data.toString('utf8')
   if(str.includes('\ufffd'))str=decodeCP437(data)
   return str.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').replace(/\r\n?/g,'\n').replace(/\t/g,'    ')
-    .replace(/[^\n -~\u2500-\u259f]/g,'?').split('\n').flatMap(s=>{
-      const out=[]
-      for(let i=0;i<s.length;i+=width)out.push(s.slice(i,i+width))
-      return out.length?out:['']
-    })
+    .split('\n').flatMap(line=>wrapLine(line,width,encoding))
 }
 
 export async function commander(ui){
@@ -67,7 +64,7 @@ export async function commander(ui){
     let top=0,hex=data?.includes(0)
     while(true){
       const h=Math.max(1,ui.rows-2),s=ui.screen
-      const body=data?lines(data,Math.max(1,ui.cols-1),hex):[
+      const body=data?lines(data,Math.max(1,ui.cols-1),hex,ui.capabilities?.encoding):[
         ' NAVIGATION',pointer?' Tab or click a pane to focus. Arrows and PgUp/PgDn scroll.':' Tab changes pane. Arrows and PgUp/PgDn scroll.',
         pointer?' Enter or double click opens folders, ZIPs and files. Backspace goes up.':' Enter opens folders, ZIPs and files. Backspace goes up.',
         pointer?' Space marks files. Click the first column to mark. R refreshes.':' Space marks files. R refreshes.',
@@ -81,7 +78,7 @@ export async function commander(ui){
         ' Remote preview is limited to 64 KiB. Copy larger files locally.']
       top=clamp(top,body.length-h)
       s.clear();bar(0,' '+title+'   '+(top+1)+'/'+body.length,0,14)
-      body.slice(top,top+h).forEach((l,i)=>s.put(0,i+1,l.slice(0,ui.cols),{fg:7}))
+      body.slice(top,top+h).forEach((l,i)=>s.put(0,i+1,data&&!hex?l:l.slice(0,ui.cols),{fg:7}))
       bar(ui.rows-1,data?' H text/hex    PgUp PgDn scroll    Esc back':' Esc back')
       show()
       const k=await read()

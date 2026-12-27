@@ -143,9 +143,9 @@ test('Commander preview reflows only on width, encoding and text or hex mode cha
   assert.deepEqual(counts,[0,0,1,1,1,2,3,3,4,4])
 })
 
-async function operate(t,steps,{pointer=false,width=40,height=10}={}){
+async function operate(t,steps,{pointer=false,width=40,height=10,file='z.bin'}={}){
   const [a,b]=await fixture(t)
-  await fs.writeFile(path.join(a.dir,'z.bin'),Buffer.from('0123456789'))
+  await fs.writeFile(path.join(a.dir,file),Buffer.from('0123456789'))
   const screen=new Screen(width,height)
   let revision,closed=false
   const read=()=>{
@@ -200,6 +200,22 @@ test('compact footer ignores wheel, stale clicks and resize races before copying
       return hit(rows[9].indexOf('Quit'))
     }],{pointer:true})
   assert.deepEqual((await list(b)).map(e=>e.name),['hello.txt'])
+})
+test('long filenames never hide the action or filename suffix on narrow confirmations',async t=>{
+  const file='zebra-'+('notes-'.repeat(10))+'123.bin'
+  const b=await operate(t,['end','f6','Y','E','S',(rows,screen)=>{
+    assert.match(rows.at(-1),/^Move zebra-.*~123\.bin\? Type YES > YES_/)
+    screen.resize(100,14)
+    return {key:{name:'resize'}}
+  },(rows,screen)=>{
+    assert.ok(rows.at(-1).includes('Move '+file+'? Type YES > YES_'))
+    screen.resize(40,10)
+    return {key:{name:'escape'}}
+  },'f8','Y','E','S',rows=>{
+    assert.match(rows.at(-1),/^Delete zebra-.*~123\.bin\? Type YES > YES_/)
+    return {key:{name:'escape'}}
+  },'q'],{file})
+  assert.equal((await list(b)).length,0)
 })
 test('narrow hex preview exposes every byte and destructive prompts pause when too small',async t=>{
   const b=await operate(t,['down','down','f3','h',rows=>{

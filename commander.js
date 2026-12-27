@@ -73,10 +73,12 @@ export async function commander(ui){
   async function ask(label,initial='',secret=false){
     let val=initial
     while(true){
-      const str=label+' > '+(secret?'*'.repeat(val.length):val)+'_'
       const {cols,rows}=ui,small=!fits(cols,rows)
       if(small){ui.screen.clear();bar(0,'Resize to 40x10 or Esc to cancel')}
-      else bar(rows-1,str.slice(-cols),0,11)
+      else{
+        const str=typeof label==='function'?label(cols,val):label+' > '+(secret?'*'.repeat(val.length):val)+'_'
+        bar(rows-1,str.slice(-cols),0,11)
+      }
       show()
       const k=await read()
       if(k.name==='escape')return null
@@ -85,6 +87,15 @@ export async function commander(ui){
       if(k.name==='backspace')val=val.slice(0,-1)
       if(k.name==='char'&&!k.ctrl&&/^[ -~]$/.test(k.ch)&&val.length<255)val+=k.ch
     }
+  }
+  async function confirm(action,name){
+    const answer=await ask((width,value)=>{
+      const suffix='? Type YES > '+(value.length>3?'...'+value.slice(-3):value)+'_'
+      const room=width-action.length-1-suffix.length
+      const file=name.length>room?name.slice(0,room-8)+'~'+name.slice(-7):name
+      return action+' '+file+suffix
+    })
+    return answer==='YES'
   }
   async function viewer(title,data){
     let top=0,hex=data?.includes(0),cached,profile
@@ -248,7 +259,7 @@ export async function commander(ui){
         }
         if(cmd==='f5'||cmd==='f6'){
           if(cmd==='f6'&&(e.dir||r.kind==='zip'))throw Error('Move supports single files outside ZIPs')
-          if(cmd==='f6'&&await ask('Move '+e.name+'? Type YES')!=='YES')continue
+          if(cmd==='f6'&&!await confirm('Move',e.name))continue
           for(const item of items){
             bar(rows-2,' Copying '+item.name+' ...',11,0)
             show()
@@ -257,7 +268,7 @@ export async function commander(ui){
           if(cmd==='f6')await remove(r,e)
         }
         if(cmd==='f8'){
-          if(await ask('Delete '+e.name.slice(0,42)+'? Type YES')!=='YES')continue
+          if(!await confirm('Delete',e.name))continue
           await remove(r,e)
         }
         await Promise.all(panes.map(x=>load(x)))

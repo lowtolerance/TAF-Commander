@@ -1,3 +1,4 @@
+import {styleBars} from './chrome.js'
 import {wrapLine} from './wrap.js'
 import path from 'node:path'
 import {local,list,archive,connect,sub,copy,remove,rename,mkdir,pack,preview} from './files.js'
@@ -178,6 +179,7 @@ export async function commander(ui){
         bar(rows-2,' '+msg,15,0)
         buttons.forEach(([,label],i)=>s.put(i*8,rows-1,label.padEnd(8),{fg:i%2?0:15,bg:i%2?7:4}))
       }
+      styleBars(ui, [0, rows-2, rows-1])
       show()
       const k=await read()
       let cmd=k.ch?.toLowerCase()||k.name

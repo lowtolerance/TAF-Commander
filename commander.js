@@ -74,7 +74,7 @@ export async function commander(ui){
     let val=initial
     while(true){
       const {cols,rows}=ui,small=!fits(cols,rows)
-      if(small){ui.screen.clear();bar(0,'Resize to 40x10 or Esc to cancel')}
+      if(small){ui.screen.clear();bar(0,'Esc cancel / 40x10')}
       else{
         const str=typeof label==='function'?label(cols,val):label+' > '+(secret?'*'.repeat(val.length):val)+'_'
         bar(rows-1,str.slice(-cols),0,11)
@@ -149,10 +149,10 @@ export async function commander(ui){
   }
   try{
     while(true){
-      const {cols,rows,screen:s}=ui,compact=cols<80,w=compact?cols:Math.floor(cols/2),h=rows-6
+      const {cols,rows,screen:s}=ui,compact=cols<80||rows<14,w=compact?cols:Math.floor(cols/2),h=rows-6
       const small=!fits(cols,rows),buttons=compact?narrowBar:fullBar
       s.clear();s.hideCursor()
-      if(small)bar(0,'Resize to 40x10 or Q to quit')
+      if(small)bar(0,'Q quit / 40x10')
       else{
         const current=panes[active]
         const sort=current.sort+((current.sort==='Size')!==current.reverse?' -':' +')
